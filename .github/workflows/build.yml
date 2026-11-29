@@ -1,0 +1,54 @@
+name: HTML Blayz APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Proje zip ise ac
+        run: |
+          if [ -f HTMLBlayz.zip ]; then
+            mkdir -p proj && unzip -oq HTMLBlayz.zip -d proj
+          else
+            mkdir -p proj && rsync -a --exclude=proj --exclude=.git ./ proj/
+          fi
+          ls proj
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Sablon uygulamayi derle
+        working-directory: proj
+        run: gradle :template:assembleRelease --no-daemon --stacktrace
+
+      - name: Sablonu ve anahtari builder icine koy
+        working-directory: proj
+        run: |
+          mkdir -p app/src/main/assets
+          cp template/build/outputs/apk/release/template-release-unsigned.apk app/src/main/assets/template.apk
+          keytool -genkeypair -alias blayz -keyalg RSA -keysize 2048 -validity 36500 \
+            -keystore app/src/main/assets/blayz.p12 -storetype PKCS12 \
+            -storepass blayz123 -keypass blayz123 -dname "CN=HTML Blayz" \
+            -J-Dkeystore.pkcs12.legacy
+
+      - name: HTML Blayz uygulamasini derle
+        working-directory: proj
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HTML-Blayz-APK
+          path: proj/app/build/outputs/apk/debug/app-debug.apk
